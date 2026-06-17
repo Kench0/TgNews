@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: n8n
+  namespace: tgnews
+  labels:
+    app: n8n
+spec:
+  serviceName: n8n
+  replicas: 1
+  selector:
+    matchLabels:
+      app: n8n
+  template:
+    metadata:
+      labels:
+        app: n8n
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: node-role.kubernetes.io/worker
+                operator: In
+                values: ["true"]
+      securityContext:
+        fsGroup: 1000
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+      containers:
+        - name: n8n
+          image: docker.n8n.io/n8nio/n8n:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+          - containerPort: 5678
+          env:
+          - name: WEBHOOK_URL
+            value: "https://your-n8n-domain.example.com/"
+          - name: GENERIC_TIMEZONE
+            value: "Europe/Moscow"
+          - name: TZ
+            value: "Europe/Moscow"
+          - name: N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS
+            value: "true"
+          - name: N8N_RUNNERS_ENABLED
+            value: "true"
+          - name: N8N_CUSTOM_EXTENSIONS
+            value: "/home/node/.n8n/nodes"
+          - name: NODE_OPTIONS
+            value: "--max-old-space-size=4096"
+          volumeMounts:
+          - name: data
+            mountPath: /home/node/.n8n
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+  volumeClaimTemplates:
+    - metadata:
+      name: data
+    spec:
+      storageClassName: "longhorn-retain"
+      accessModes: [ "ReadWriteOnce" ] 
+      resources:
+        requests:
+          storage: 20Gi
